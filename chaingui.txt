@@ -1,0 +1,388 @@
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+-- CONFIG
+local GUI_NAME = "ChainGUI_Replica"
+local THEME = {
+    Primary = Color3.fromRGB(30, 30, 46),
+    Accent = Color3.fromRGB(0, 170, 255),
+    Light = Color3.fromRGB(230, 230, 240),
+    Dark = Color3.fromRGB(20, 20, 30),
+    Transparent = Color3.fromRGB(255,255,255)
+}
+local ICON_PLACEHOLDER = "rbxassetid://0" -- replace with your actual icon asset ids
+
+-- Utility constructors
+local function new(cls, props)
+    local i = Instance.new(cls)
+    if props then
+        for k,v in pairs(props) do
+            if k == "Parent" then
+                i.Parent = v
+            else
+                pcall(function() i[k] = v end)
+            end
+        end
+    end
+    return i
+end
+
+local function roundCorners(parent, radius)
+    local uic = Instance.new("UICorner")
+    uic.CornerRadius = UDim.new(0, radius or 8)
+    uic.Parent = parent
+    return uic
+end
+
+-- Remove existing GUI if present (helpful during iteration)
+local old = playerGui:FindFirstChild(GUI_NAME)
+if old then old:Destroy() end
+
+-- Root ScreenGui
+local screenGui = new("ScreenGui", {Name = GUI_NAME, Parent = playerGui, ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling})
+
+-- Main frame
+local main = new("Frame", {
+    Parent = screenGui,
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.new(0.5, 0, 0.45, 0),
+    Size = UDim2.new(0, 720, 0, 460),
+    BackgroundColor3 = THEME.Primary,
+    BorderSizePixel = 0,
+})
+roundCorners(main, 12)
+
+-- Shadow (simple)
+local shadow = new("ImageLabel", {
+    Parent = main,
+    Size = UDim2.new(1, 20, 1, 20),
+    Position = UDim2.new(0, -10, 0, -10),
+    BackgroundTransparency = 1,
+    Image = "rbxassetid://7072728839", -- subtle shadow image (optional)
+    ZIndex = 0,
+})
+shadow.ImageTransparency = 0.9
+
+-- Header
+local header = new("Frame", {
+    Parent = main,
+    Size = UDim2.new(1, 0, 0, 52),
+    BackgroundTransparency = 1,
+})
+local headerBg = new("Frame", {
+    Parent = header,
+    Size = UDim2.new(1, 0, 1, 0),
+    BackgroundColor3 = THEME.Dark,
+    BorderSizePixel = 0,
+})
+roundCorners(headerBg, 8)
+
+local title = new("TextLabel", {
+    Parent = headerBg,
+    Text = "Chain GUI — Replica",
+    Size = UDim2.new(0, 250, 1, 0),
+    Position = UDim2.new(0, 12, 0, 0),
+    BackgroundTransparency = 1,
+    TextColor3 = THEME.Light,
+    Font = Enum.Font.GothamBold,
+    TextSize = 20,
+    TextXAlignment = Enum.TextXAlignment.Left,
+})
+local minimizeBtn = new("TextButton", {
+    Parent = headerBg,
+    Size = UDim2.new(0, 38, 0, 28),
+    Position = UDim2.new(1, -50, 0.5, -14),
+    BackgroundColor3 = THEME.Primary,
+    Text = "-",
+    TextColor3 = THEME.Light,
+    Font = Enum.Font.GothamBold,
+    TextSize = 20,
+})
+roundCorners(minimizeBtn, 6)
+
+-- Dragging support for main window
+local dragging = false
+local dragStart = nil
+local startPos = nil
+
+headerBg.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = true
+        dragStart = input.Position
+        startPos = main.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
+    end
+end)
+
+headerBg.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement then
+        if dragging and dragStart and startPos then
+            local delta = input.Position - dragStart
+            local abs = startPos + UDim2.new(0, delta.X, 0, delta.Y)
+            main.Position = abs
+        end
+    end
+end)
+
+-- Left sidebar (tabs)
+local sidebar = new("Frame", {
+    Parent = main,
+    Size = UDim2.new(0, 180, 1, -62),
+    Position = UDim2.new(0, 12, 0, 62),
+    BackgroundColor3 = THEME.Dark,
+    BorderSizePixel = 0,
+})
+roundCorners(sidebar, 10)
+
+local contents = new("Frame", {
+    Parent = main,
+    Size = UDim2.new(1, -212, 1, -62),
+    Position = UDim2.new(0, 200, 0, 62),
+    BackgroundTransparency = 1,
+})
+
+-- Tab system
+local tabsFolder = {}
+local tabButtons = {}
+
+local function createTab(name, icon)
+    local btn = new("TextButton", {
+        Parent = sidebar,
+        Size = UDim2.new(1, -20, 0, 46),
+        Position = UDim2.new(0, 10, 0, #tabButtons * 52 + 12),
+        BackgroundColor3 = Color3.fromRGB(40,40,60),
+        Text = "   "..name,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextColor3 = THEME.Light,
+        Font = Enum.Font.Gotham,
+        TextSize = 16,
+    })
+    roundCorners(btn, 8)
+    local iconImg = new("ImageLabel", {
+        Parent = btn,
+        Size = UDim2.new(0, 28, 0, 28),
+        Position = UDim2.new(0, 8, 0.5, -14),
+        Image = icon or ICON_PLACEHOLDER,
+        BackgroundTransparency = 1,
+    })
+    btn.MouseButton1Click:Connect(function()
+        for _,v in pairs(tabButtons) do
+            v.BackgroundColor3 = Color3.fromRGB(40,40,60)
+        end
+        btn.BackgroundColor3 = THEME.Accent
+        for k,frame in pairs(tabsFolder) do
+            frame.Visible = (k == name)
+        end
+    end)
+    table.insert(tabButtons, btn)
+    local page = new("Frame", {Parent = contents, Size = UDim2.new(1,0,1,0), BackgroundTransparency = 1, Visible = false})
+    tabsFolder[name] = page
+    return page
+end
+
+-- Create some sample tabs
+local tabHome = createTab("Home", ICON_PLACEHOLDER)
+local tabControls = createTab("Controls", ICON_PLACEHOLDER)
+local tabSettings = createTab("Settings", ICON_PLACEHOLDER)
+-- Activate first tab
+tabButtons[1].BackgroundColor3 = THEME.Accent
+tabsFolder["Home"].Visible = true
+
+-- Utility UI elements creators for pages
+local function createLabel(parent, text, posY)
+    local lbl = new("TextLabel", {
+        Parent = parent,
+        Size = UDim2.new(1, -12, 0, 24),
+        Position = UDim2.new(0, 8, 0, posY),
+        BackgroundTransparency = 1,
+        Text = text,
+        TextColor3 = THEME.Light,
+        Font = Enum.Font.GothamBold,
+        TextSize = 16,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    })
+    return lbl
+end
+
+local function createButton(parent, text, posY, callback)
+    local btn = new("TextButton", {
+        Parent = parent,
+        Size = UDim2.new(0, 220, 0, 36),
+        Position = UDim2.new(0, 8, 0, posY),
+        BackgroundColor3 = THEME.Primary,
+        Text = text,
+        TextColor3 = THEME.Light,
+        Font = Enum.Font.Gotham,
+        TextSize = 15,
+    })
+    roundCorners(btn, 8)
+    btn.MouseButton1Click:Connect(function()
+        pcall(callback)
+        -- subtle press tween
+        TweenService:Create(btn, TweenInfo.new(0.06, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, 0), {BackgroundTransparency = 0.2}):Play()
+        wait(0.06)
+        TweenService:Create(btn, TweenInfo.new(0.08), {BackgroundTransparency = 0}):Play()
+    end)
+    return btn
+end
+
+local function createToggle(parent, text, posY, initial, callback)
+    local frame = new("Frame", {Parent = parent, Size = UDim2.new(0, 300, 0, 36), Position = UDim2.new(0, 8, 0, posY), BackgroundTransparency = 1})
+    local lbl = new("TextLabel", {Parent = frame, Size = UDim2.new(1, -60, 1, 0), Position = UDim2.new(0, 0, 0, 0), BackgroundTransparency = 1, Text = text, TextColor3 = THEME.Light, Font = Enum.Font.Gotham, TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left})
+    local box = new("Frame", {Parent = frame, Size = UDim2.new(0, 44, 0, 24), Position = UDim2.new(1, -50, 0.5, -12), BackgroundColor3 = THEME.Primary})
+    roundCorners(box, 12)
+    local knob = new("Frame", {Parent = box, Size = UDim2.new(0, 18, 0, 18), Position = UDim2.new(initial and 1 or 0, -18, 0.5, -9), BackgroundColor3 = initial and THEME.Accent or Color3.fromRGB(70,70,90)})
+    roundCorners(knob, 12)
+    local state = initial and true or false
+    box.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            state = not state
+            TweenService:Create(knob, TweenInfo.new(0.18, Enum.EasingStyle.Quad), {Position = UDim2.new(state and 1 or 0, -18, 0.5, -9)}):Play()
+            TweenService:Create(box, TweenInfo.new(0.18), {BackgroundColor3 = state and THEME.Accent or THEME.Primary}):Play()
+            pcall(callback, state)
+        end
+    end)
+    return frame
+end
+
+local function createSlider(parent, text, posY, min, max, initial, callback)
+    local frame = new("Frame", {Parent = parent, Size = UDim2.new(0, 360, 0, 54), Position = UDim2.new(0, 8, 0, posY), BackgroundTransparency = 1})
+    new("TextLabel",{Parent = frame, Text = text, Size = UDim2.new(1, -12, 0, 18), Position = UDim2.new(0, 0, 0, 0), BackgroundTransparency = 1, TextColor3 = THEME.Light, Font = Enum.Font.GothamBold, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left})
+    local bar = new("Frame", {Parent = frame, Size = UDim2.new(1, -24, 0, 10), Position = UDim2.new(0, 12, 0, 26), BackgroundColor3 = Color3.fromRGB(60,60,78)})
+    roundCorners(bar, 8)
+    local fill = new("Frame", {Parent = bar, Size = UDim2.new( (initial-min)/(max-min), 0, 1, 0), BackgroundColor3 = THEME.Accent, BorderSizePixel = 0})
+    roundCorners(fill, 8)
+    local knob = new("ImageButton", {Parent = bar, Size = UDim2.new(0, 16, 0, 16), Position = UDim2.new(fill.Size.X.Scale, 0, 0.5, -8), BackgroundTransparency = 1, Image = "rbxassetid://7072728839"})
+    local draggingKnob = false
+    knob.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            draggingKnob = true
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then draggingKnob = false end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if draggingKnob and input.UserInputType == Enum.UserInputType.MouseMovement then
+            local mouse = input.Position
+            local absPos = bar.AbsolutePosition.X
+            local rel = math.clamp((mouse.X - absPos) / bar.AbsoluteSize.X, 0, 1)
+            fill.Size = UDim2.new(rel, 0, 1, 0)
+            knob.Position = UDim2.new(rel, 0, 0.5, -8)
+            local value = min + (max - min) * rel
+            pcall(callback, value)
+        end
+    end)
+    return frame
+end
+
+-- Populate Home tab with example content
+do
+    local page = tabsFolder["Home"]
+    createLabel(page, "Welcome back, "..player.Name.."!", 6)
+    new("TextLabel", {Parent = page, Text = "This GUI programmatically replicates a full system of tabs, controls, and animations. Replace icons and tweak callbacks to match your original GUI.", Size = UDim2.new(1, -12, 0, 60), Position = UDim2.new(0, 8, 0, 36), BackgroundTransparency = 1, TextWrapped = true, TextColor3 = THEME.Light, Font = Enum.Font.Gotham, TextSize = 14})
+    createButton(page, "Do a demo tween", 108, function()
+        -- Example demo: pulse the main frame
+        local orig = main.Size
+        TweenService:Create(main, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = UDim2.new(orig.X.Scale, orig.X.Offset+10, orig.Y.Scale, orig.Y.Offset+6)}):Play()
+        wait(0.12)
+        TweenService:Create(main, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = orig}):Play()
+    end)
+    createButton(page, "Print to console", 156, function() print("Chain GUI button clicked by "..player.Name) end)
+end
+
+-- Populate Controls tab with toggles/sliders
+do
+    local page = tabsFolder["Controls"]
+    createLabel(page, "Controls", 6)
+    createToggle(page, "Auto-Farm (example)", 40, false, function(state) print("Auto-Farm:", state) end)
+    createToggle(page, "Show Hitboxes", 90, true, function(state) print("Show Hitboxes:", state) end)
+    createSlider(page, "WalkSpeed", 140, 16, 100, 16, function(value)
+        -- example: change local player's humanoid walkspeed (safe: check character)
+        local char = player.Character
+        if char then
+            local hum = char:FindFirstChildOfClass("Humanoid")
+            if hum then
+                hum.WalkSpeed = math.clamp(value, 16, 100)
+            end
+        end
+    end)
+end
+
+-- Settings tab with appearance toggles
+do
+    local page = tabsFolder["Settings"]
+    createLabel(page, "Appearance", 6)
+    createToggle(page, "Dark Mode (example)", 40, true, function(state)
+        -- simple theme toggle (demo only)
+        if state then
+            THEME.Primary = Color3.fromRGB(30,30,46)
+            THEME.Accent = Color3.fromRGB(0,170,255)
+        else
+            THEME.Primary = Color3.fromRGB(240,240,240)
+            THEME.Accent = Color3.fromRGB(0,120,200)
+        end
+        -- quick recolor (for demo)
+        main.BackgroundColor3 = THEME.Primary
+        headerBg.BackgroundColor3 = THEME.Dark
+    end)
+    createButton(page, "Reset GUI Position", 100, function()
+        main.Position = UDim2.new(0.5, 0, 0.45, 0)
+    end)
+end
+
+-- Make main close/minimize behavior
+local minimized = false
+minimizeBtn.MouseButton1Click:Connect(function()
+    minimized = not minimized
+    if minimized then
+        TweenService:Create(main, TweenInfo.new(0.18, Enum.EasingStyle.Quad), {Size = UDim2.new(0, 360, 0, 48)}):Play()
+        for _,child in pairs(contents:GetChildren()) do
+            child.Visible = false
+        end
+        for _,child in pairs(sidebar:GetChildren()) do
+            child.Visible = false
+        end
+    else
+        TweenService:Create(main, TweenInfo.new(0.18, Enum.EasingStyle.Quad), {Size = UDim2.new(0, 720, 0, 460)}):Play()
+        for _,child in pairs(contents:GetChildren()) do
+            if child:IsA("Frame") then child.Visible = true end
+        end
+        for _,child in pairs(sidebar:GetChildren()) do
+            if child:IsA("TextButton") then child.Visible = true end
+        end
+    end
+end)
+
+-- Basic fade-in when the GUI spawns
+main.Size = UDim2.new(0, 0, 0, 0)
+TweenService:Create(main, TweenInfo.new(0.35, Enum.EasingStyle.Back), {Size = UDim2.new(0, 720, 0, 460)}):Play()
+
+-- Optional: keybind to toggle GUI visibility (RightControl)
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.KeyCode == Enum.KeyCode.RightControl then
+        screenGui.Enabled = not screenGui.Enabled
+    end
+end)
+
+-- Final: helper to add custom controls quickly
+local function addCustomAction(labelText, callback)
+    local page = tabsFolder["Home"]
+    createButton(page, labelText, 220, callback)
+end
+
+-- Example external extension:
+addCustomAction("Custom Action - Example", function() print("Custom Action executed!") end)
+
+-- End of GUI script
+print("[ChainGUI_Replica] loaded")
